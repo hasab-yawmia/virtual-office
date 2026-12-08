@@ -682,6 +682,13 @@ function renderClient() {
 }
 
 /* ============ sheet infra ============ */
+let confirmCb = null;
+function askConfirm(msg, cb) {
+  confirmCb = cb;
+  openSheet('تأكيد', '<div style="font-size:13.5px;margin-bottom:14px;line-height:1.6">' + esc(msg) + '</div>' +
+    '<div class="btn-row"><button class="btn block" data-act="confirm-yes">تأكيد</button>' +
+    '<button class="btn line block" data-act="close-sheet">إلغاء</button></div>');
+}
 function openSheet(title, body) {
   $('#sheet').innerHTML = '<div class="grab"></div><div class="sheet-head"><h3>' + title + '</h3><button class="icon-btn" data-act="close-sheet" aria-label="إغلاق">✕</button></div><div class="sheet-body">' + body + '</div>';
   $('#sheet').classList.remove('hidden');
@@ -920,32 +927,45 @@ document.addEventListener('click', function (e) {
     case 'edit-lead': leadForm(byId(state.leads, id)); break;
     case 'handoff': handoffForm(byId(state.tasks, id)); break;
     case 'lead': { const l = byId(state.leads, id); leadForm(l); break; }
+    case 'confirm-yes': {
+      const cb = confirmCb; confirmCb = null; closeSheet();
+      if (cb) setTimeout(cb, 0);
+      break;
+    }
     case 'del-person': {
       const p = person(id); if (!p) break;
       const n = openTasksOf(id).length;
-      if (!confirm('حذف «' + p.name + '»؟' + (n ? ' عنده ' + n + ' مهمة مفتوحة هتتحول لبدون مسؤول.' : ''))) break;
-      state.tasks.forEach(t => { if (t.ownerId === id) t.ownerId = ''; });
-      state.people = state.people.filter(x => x.id !== id);
-      logAct('تم حذف العضو: ' + p.name); save(); closeSheet(); refresh(); toast('تم حذف العضو'); break;
+      askConfirm('حذف «' + p.name + '»؟' + (n ? ' عنده ' + n + ' مهمة مفتوحة هتتحول لبدون مسؤول.' : ''), () => {
+        state.tasks.forEach(t => { if (t.ownerId === id) t.ownerId = ''; });
+        state.people = state.people.filter(x => x.id !== id);
+        logAct('تم حذف العضو: ' + p.name); save(); closeSheet(); refresh(); toast('تم حذف العضو');
+      });
+      break;
     }
     case 'del-task': {
       const t = byId(state.tasks, id); if (!t) break;
-      if (!confirm('حذف المهمة «' + t.title + '»؟')) break;
-      state.tasks = state.tasks.filter(x => x.id !== id);
-      logAct('تم حذف المهمة: ' + t.title); save(); closeSheet(); refresh(); toast('تم حذف المهمة'); break;
+      askConfirm('حذف المهمة «' + t.title + '»؟', () => {
+        state.tasks = state.tasks.filter(x => x.id !== id);
+        logAct('تم حذف المهمة: ' + t.title); save(); closeSheet(); refresh(); toast('تم حذف المهمة');
+      });
+      break;
     }
     case 'del-dept': {
       const d = dept(id); if (!d) break;
-      if (!confirm('حذف قسم «' + d.name + '»؟ الأعضاء والمهام هيتحولوا لبدون قسم.')) break;
-      state.people.forEach(p => { if (p.deptId === id) p.deptId = ''; });
-      state.tasks.forEach(t => { if (t.deptId === id) t.deptId = ''; });
-      state.depts = state.depts.filter(x => x.id !== id);
-      logAct('تم حذف القسم: ' + d.name); save(); closeSheet(); refresh(); toast('تم حذف القسم'); break;
+      askConfirm('حذف قسم «' + d.name + '»؟ الأعضاء والمهام هيتحولوا لبدون قسم.', () => {
+        state.people.forEach(p => { if (p.deptId === id) p.deptId = ''; });
+        state.tasks.forEach(t => { if (t.deptId === id) t.deptId = ''; });
+        state.depts = state.depts.filter(x => x.id !== id);
+        logAct('تم حذف القسم: ' + d.name); save(); closeSheet(); refresh(); toast('تم حذف القسم');
+      });
+      break;
     }
     case 'del-lead': {
       const l = byId(state.leads, id); if (!l) break;
-      if (!confirm('حذف العميل «' + l.name + '»؟')) break;
-      state.leads = state.leads.filter(x => x.id !== id); save(); closeSheet(); refresh(); toast('تم الحذف'); break;
+      askConfirm('حذف العميل «' + l.name + '»؟', () => {
+        state.leads = state.leads.filter(x => x.id !== id); save(); closeSheet(); refresh(); toast('تم الحذف');
+      });
+      break;
     }
     case 'set-status': {
       const t = byId(state.tasks, id); if (!t) break;
@@ -1010,17 +1030,21 @@ document.addEventListener('click', function (e) {
     }
     case 'import': { const f = $('#import-file'); if (f) f.click(); break; }
     case 'reset-demo': {
-      if (!confirm('حذف كل الشخصيات والمهام والعملاء التجريبيين؟ الأقسام هتفضل موجودة وفاضية.')) break;
-      state.people = state.people.filter(p => p.kind !== 'demo');
-      state.tasks = state.tasks.filter(t => !t.demo);
-      state.leads = state.leads.filter(l => !l.demo);
-      state.depts.forEach(d => d.demo = false);
-      logAct('تم حذف البيانات التجريبية'); save(); refresh(); toast('تم حذف البيانات التجريبية'); break;
+      askConfirm('حذف كل الشخصيات والمهام والعملاء التجريبيين؟ الأقسام هتفضل موجودة وفاضية.', () => {
+        state.people = state.people.filter(p => p.kind !== 'demo');
+        state.tasks = state.tasks.filter(t => !t.demo);
+        state.leads = state.leads.filter(l => !l.demo);
+        state.depts.forEach(d => d.demo = false);
+        logAct('تم حذف البيانات التجريبية'); save(); refresh(); toast('تم حذف البيانات التجريبية');
+      });
+      break;
     }
     case 'reset-all': {
-      if (!confirm('تصفير كل حاجة والرجوع للبيانات التجريبية؟ كل تعديلاتك هتتمسح.')) break;
-      try { localStorage.removeItem(KEY); } catch (err) { }
-      state = seedState(); save(true); refresh(); setTab('office'); toast('تم التصفير'); break;
+      askConfirm('تصفير كل حاجة والرجوع للبيانات التجريبية؟ كل تعديلاتك هتتمسح.', () => {
+        try { localStorage.removeItem(KEY); } catch (err) { }
+        state = seedState(); save(true); refresh(); setTab('office'); toast('تم التصفير');
+      });
+      break;
     }
   }
 });
@@ -1110,8 +1134,9 @@ document.addEventListener('change', function (e) {
       try {
         const s = JSON.parse(String(fr.result));
         if (!s || s.v !== 1 || !s.people) throw new Error('bad');
-        if (!confirm('استرجاع النسخة دي؟ هتستبدل البيانات الحالية.')) return;
-        state = s; save(); refresh(); setTab('office'); toast('تم استرجاع النسخة');
+        askConfirm('استرجاع النسخة دي؟ هتستبدل البيانات الحالية.', () => {
+          state = s; save(); refresh(); setTab('office'); toast('تم استرجاع النسخة');
+        });
       } catch (err) { toast('الملف مش نسخة صالحة'); }
     };
     fr.readAsText(t.files[0]);
