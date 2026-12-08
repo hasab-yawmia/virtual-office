@@ -65,7 +65,7 @@ main{padding:10px 12px 6px;max-width:1100px;margin:0 auto}
 
 .office-wrap{
   position:relative;border-radius:var(--radius);overflow:hidden;background:linear-gradient(170deg,#dfe9e6,#cfdcd8);
-  height:clamp(300px,54vh,520px);box-shadow:var(--shadow);touch-action:none
+  height:clamp(300px,46vh,500px);box-shadow:var(--shadow);touch-action:none
 }
 [data-theme="dark"] .office-wrap{background:linear-gradient(170deg,#16222c,#101a22)}
 .office-wrap canvas{width:100%;height:100%;display:block;touch-action:none}
@@ -1160,7 +1160,7 @@ const BOARD = { x: 6.2, y: 10.9, w: 3.2, h: 0.28 };
 const canvas = document.getElementById('office-canvas');
 const ctx = canvas ? canvas.getContext('2d') : null;
 let view = { rot: 0, zoom: 1, panX: 0, panY: 0, s: 1, ox: 0, oy: 0, cw: 0, ch: 0, fit: 1 };
-let hitboxes = [], zoneHits = [], rafId = null, lastFrame = 0, selected = null;
+let hitboxes = [], zoneHits = [], labelQueue = [], rafId = null, lastFrame = 0, selected = null;
 const isDark = () => state && state.settings.theme === 'dark';
 
 function resizeCanvas() {
@@ -1275,32 +1275,44 @@ function drawAvatar(p, wx, wy, t, secondary) {
   ctx.fillStyle = '#2b2118';
   ctx.beginPath(); ctx.arc(base.x, y0 - 40.5 * s, 7.2 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
   const av = AVAIL[p.avail] || AVAIL.available;
-  const labelY = y0 - 56 * s;
   const name = String(p.name || '').replace(/\s*\(تجريبي\)\s*/, '');
-  ctx.font = '600 11px system-ui, -apple-system, Tahoma, sans-serif';
-  ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  const w = Math.min(120, ctx.measureText(name).width + 20);
-  ctx.fillStyle = isDark() ? 'rgba(20,30,38,.9)' : 'rgba(255,255,255,.94)';
-  rr(base.x - w / 2, labelY - 9, w, 18, 9); ctx.fill();
-  ctx.fillStyle = av[1];
-  ctx.beginPath(); ctx.arc(base.x - w / 2 + 8, labelY, 3.2, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = isDark() ? '#e9eef3' : '#16212b';
-  ctx.fillText(name.length > 15 ? name.slice(0, 15) + '…' : name, base.x + 4, labelY + 0.5);
+  labelQueue.push({ x: base.x, y: y0 - 56 * s, text: name, color: av[1], prio: 3 });
   hitboxes.push({ type: 'person', id: p.id, x: base.x, y: y0 - 26 * s, r: Math.max(24, 20 * s) });
   ctx.globalAlpha = 1;
 }
-function drawZoneLabel(d, slot) {
-  const c = toScreen(slot.x + slot.w / 2, slot.y + slot.h / 2, 0.04);
+function queueZoneLabel(d, slot) {
+  const cs = [[slot.x, slot.y], [slot.x + slot.w, slot.y], [slot.x + slot.w, slot.y + slot.h], [slot.x, slot.y + slot.h]].map(p => toScreen(p[0], p[1], 0.04));
+  let best = cs[0];
+  cs.forEach(c => { if (c.y < best.y) best = c; });
+  labelQueue.push({ x: best.x, y: best.y - 4, text: d.name, color: d.color, prio: 2 });
+}
+function drawLabels() {
+  const placed = [];
+  labelQueue.sort((a, b) => b.prio - a.prio || a.y - b.y);
   ctx.save();
-  ctx.font = '700 11.5px system-ui, -apple-system, Tahoma, sans-serif';
-  ctx.direction = 'rtl'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.globalAlpha = 0.95;
-  const txt = d.name;
-  const w = ctx.measureText(txt).width + 16;
-  ctx.fillStyle = isDark() ? 'rgba(14,21,28,.72)' : 'rgba(255,255,255,.82)';
-  rr(c.x - w / 2, c.y - 9, w, 18, 9); ctx.fill();
-  ctx.fillStyle = d.color;
-  ctx.fillText(txt, c.x, c.y + 0.5);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.direction = 'rtl';
+  labelQueue.forEach(l => {
+    const fs = l.prio === 3 ? 11 : 10.5;
+    ctx.font = '700 ' + fs + 'px system-ui, -apple-system, Tahoma, sans-serif';
+    const txt = l.text.length > 14 ? l.text.slice(0, 14) + '…' : l.text;
+    const w = Math.min(150, ctx.measureText(txt).width + (l.prio === 3 ? 22 : 14));
+    let y = l.y, ok = false;
+    for (let k = 0; k < 4; k++) {
+      const r = { x: l.x - w / 2, y: y - 9, w: w, h: 18 };
+      const hit = placed.some(q => !(r.x + r.w < q.x || q.x + q.w < r.x || r.y + r.h < q.y || q.y + q.h < r.y));
+      if (!hit) { ok = true; placed.push(r); break; }
+      y -= 19;
+    }
+    if (!ok) return;
+    ctx.fillStyle = l.prio === 3 ? (isDark() ? 'rgba(20,30,38,.92)' : 'rgba(255,255,255,.95)') : (isDark() ? 'rgba(14,21,28,.72)' : 'rgba(255,255,255,.82)');
+    rr(l.x - w / 2, y - 9, w, 18, 9); ctx.fill();
+    if (l.prio === 3) {
+      ctx.fillStyle = l.color;
+      ctx.beginPath(); ctx.arc(l.x - w / 2 + 8, y, 3.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = l.prio === 3 ? (isDark() ? '#e9eef3' : '#16212b') : l.color;
+    ctx.fillText(txt, l.x + (l.prio === 3 ? 4 : 0), y + 0.5);
+  });
   ctx.restore();
 }
 
@@ -1311,7 +1323,7 @@ function drawScene(now) {
   if (!view.cw) return;
   updateCam();
   ctx.clearRect(0, 0, view.cw, view.ch);
-  hitboxes = []; zoneHits = [];
+  hitboxes = []; zoneHits = []; labelQueue = [];
 
   const dark = isDark();
   const floorCol = dark ? '#1c2937' : '#eae4d8';
@@ -1423,7 +1435,7 @@ function drawScene(now) {
 
   parts.sort((a, b) => a.d - b.d).forEach(x => x.f());
 
-  state.depts.forEach((d, i) => drawZoneLabel(d, SLOTS[i % SLOTS.length]));
+  state.depts.forEach((d, i) => queueZoneLabel(d, SLOTS[i % SLOTS.length]));
   const meetP = toScreen(MEETING.x + MEETING.w / 2, MEETING.y + MEETING.h / 2, 0.6);
   const recP = toScreen(RECEPTION.x + RECEPTION.w / 2, RECEPTION.y + RECEPTION.h / 2, 0.9);
   const bdP = toScreen(BOARD.x + BOARD.w / 2, BOARD.y + BOARD.h / 2, 1.9);
@@ -1433,6 +1445,7 @@ function drawScene(now) {
   hitboxes.push({ type: 'meeting', x: meetP.x, y: meetP.y, r: 30 });
   hitboxes.push({ type: 'reception', x: recP.x, y: recP.y, r: 30 });
   hitboxes.push({ type: 'board', x: bdP.x, y: bdP.y - 10, r: 34 });
+  drawLabels();
 }
 function drawFlatLabel(txt, pt, color) {
   ctx.save();
