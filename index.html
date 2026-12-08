@@ -1343,26 +1343,29 @@ function drawLabels() {
     const tw = Math.max.apply(null, lines.map(t => ctx.measureText(t).width));
     const w = Math.min(maxW, tw + 16);
     const h = lines.length === 1 ? 18 : 30;
+    const step = h + 3;
+    const cands = [0, -1, 1, -2, 2, -3, 3];
     let y = l.y, ok = false;
-    for (let k = 0; k < 5; k++) {
-      const r = { x: l.x - w / 2, y: y - h / 2, w: w, h: h };
+    for (let k = 0; k < cands.length; k++) {
+      const cy = l.y + cands[k] * step;
+      if (cy - h / 2 < 2 || cy + h / 2 > view.ch - 2) continue;
+      const r = { x: Math.max(1, Math.min(view.cw - w - 1, l.x - w / 2)), y: cy - h / 2, w: w, h: h };
       const hit = placed.some(q => !(r.x + r.w <= q.x || q.x + q.w <= r.x || r.y + r.h <= q.y || q.y + q.h <= r.y));
-      if (!hit) { ok = true; placed.push(r); break; }
-      y -= h + 3;
+      if (!hit) { ok = true; placed.push(r); y = cy; l.cx = r.x + w / 2; break; }
     }
     if (!ok) return;
     ctx.fillStyle = l.prio === 3 ? (isDark() ? 'rgba(20,30,38,.92)' : 'rgba(255,255,255,.95)') : (isDark() ? 'rgba(14,21,28,.8)' : 'rgba(255,255,255,.9)');
-    rr(l.x - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
+    rr((l.cx || l.x) - w / 2, y - h / 2, w, h, h / 2); ctx.fill();
     if (l.prio === 3) {
       ctx.fillStyle = l.color;
-      ctx.beginPath(); ctx.arc(l.x - w / 2 + 8, y, 3.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc((l.cx || l.x) - w / 2 + 8, y, 3.2, 0, Math.PI * 2); ctx.fill();
     }
     ctx.fillStyle = l.prio === 3 ? (isDark() ? '#e9eef3' : '#16212b') : l.color;
     if (lines.length === 1) {
-      ctx.fillText(lines[0], l.x + (l.prio === 3 ? 4 : 0), y + 0.5);
+      ctx.fillText(lines[0], (l.cx || l.x) + (l.prio === 3 ? 4 : 0), y + 0.5);
     } else {
-      ctx.fillText(lines[0], l.x, y - 7.5);
-      ctx.fillText(lines[1], l.x, y + 7.5);
+      ctx.fillText(lines[0], (l.cx || l.x), y - 7.5);
+      ctx.fillText(lines[1], (l.cx || l.x), y + 7.5);
     }
   });
   ctx.restore();
