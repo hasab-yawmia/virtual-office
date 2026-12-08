@@ -46,7 +46,7 @@ button{font:inherit;color:inherit}
   background:linear-gradient(140deg,var(--accent),var(--accent2));color:#fff;flex:none;box-shadow:0 4px 12px rgba(14,124,134,.35)
 }
 .brand-name{font-weight:800;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
-.brand-sub{font-size:11.5px;color:var(--muted)}
+.brand-sub{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:52vw}
 .top-actions{display:flex;align-items:center;gap:8px;flex:none}
 .save-chip{font-size:11px;padding:4px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent2);white-space:nowrap;font-weight:600}
 [data-theme="dark"] .save-chip{color:var(--accent)}
@@ -238,7 +238,7 @@ main{padding:10px 12px 6px;max-width:1100px;margin:0 auto}
     <div class="logo" id="brand-logo">م</div>
     <div>
       <div class="brand-name" id="brand-name">شركتي</div>
-      <div class="brand-sub" id="brand-sub">مقر افتراضي ثلاثي الأبعاد</div>
+      <div class="brand-sub" id="brand-sub">مكتب ثلاثي الأبعاد</div>
     </div>
   </div>
   <div class="top-actions">
@@ -422,7 +422,7 @@ function logAct(text) { state.activity.unshift({ at: Date.now(), text }); state.
 function renderHeader() {
   const s = state.settings;
   $('#brand-name').textContent = s.company || 'شركتي';
-  $('#brand-sub').textContent = s.sector ? s.sector : 'مقر افتراضي ثلاثي الأبعاد';
+  $('#brand-sub').textContent = s.sector ? s.sector : 'مكتب ثلاثي الأبعاد';
   $('#brand-logo').textContent = (s.company || 'م').trim().charAt(0);
   document.documentElement.style.setProperty('--accent', s.accent || '#0e7c86');
   document.documentElement.style.setProperty('--accent-soft', s.theme === 'dark' ? '#12343a' : hexA(s.accent || '#0e7c86', .12));
@@ -1160,7 +1160,7 @@ const BOARD = { x: 6.2, y: 10.9, w: 3.2, h: 0.28 };
 const canvas = document.getElementById('office-canvas');
 const ctx = canvas ? canvas.getContext('2d') : null;
 let view = { rot: 0, zoom: 1, panX: 0, panY: 0, s: 1, ox: 0, oy: 0, cw: 0, ch: 0, fit: 1 };
-let hitboxes = [], zoneHits = [], labelQueue = [], rafId = null, lastFrame = 0, selected = null;
+let hitboxes = [], zoneHits = [], labelQueue = [], personPts = {}, hoverId = null, rafId = null, lastFrame = 0, selected = null;
 const isDark = () => state && state.settings.theme === 'dark';
 
 function resizeCanvas() {
@@ -1275,8 +1275,10 @@ function drawAvatar(p, wx, wy, t, secondary) {
   ctx.fillStyle = '#2b2118';
   ctx.beginPath(); ctx.arc(base.x, y0 - 40.5 * s, 7.2 * s, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
   const av = AVAIL[p.avail] || AVAIL.available;
-  const name = String(p.name || '').replace(/\s*\(تجريبي\)\s*/, '');
-  labelQueue.push({ x: base.x, y: y0 - 56 * s, text: name, color: av[1], prio: 3 });
+  personPts[p.id] = { x: base.x, y: y0 - 38 * s, s: s };
+  ctx.beginPath(); ctx.arc(base.x, y0 - 50 * s, 5 * s, 0, Math.PI * 2);
+  ctx.fillStyle = av[1]; ctx.fill();
+  ctx.lineWidth = 2; ctx.strokeStyle = isDark() ? '#0e151c' : '#ffffff'; ctx.stroke();
   hitboxes.push({ type: 'person', id: p.id, x: base.x, y: y0 - 26 * s, r: Math.max(24, 20 * s) });
   ctx.globalAlpha = 1;
 }
@@ -1323,7 +1325,7 @@ function drawScene(now) {
   if (!view.cw) return;
   updateCam();
   ctx.clearRect(0, 0, view.cw, view.ch);
-  hitboxes = []; zoneHits = []; labelQueue = [];
+  hitboxes = []; zoneHits = []; labelQueue = []; personPts = {};
 
   const dark = isDark();
   const floorCol = dark ? '#1c2937' : '#eae4d8';
@@ -1446,6 +1448,39 @@ function drawScene(now) {
   hitboxes.push({ type: 'reception', x: recP.x, y: recP.y, r: 30 });
   hitboxes.push({ type: 'board', x: bdP.x, y: bdP.y - 10, r: 34 });
   drawLabels();
+  drawPersonLabel();
+}
+function drawPersonLabel() {
+  const id = hoverId || selected;
+  if (!id) return;
+  const p = person(id), pt = personPts[id];
+  if (!p || !pt) return;
+  const av = AVAIL[p.avail] || AVAIL.available;
+  const txt = String(p.name || '').replace(/\s*\(تجريبي\)\s*/, '');
+  const sub = (p.title || '') + (p.deptId ? ' · ' + deptName(p.deptId) : '');
+  ctx.save();
+  ctx.font = '700 12px system-ui, -apple-system, Tahoma, sans-serif';
+  const w1 = ctx.measureText(txt).width;
+  ctx.font = '600 10.5px system-ui, -apple-system, Tahoma, sans-serif';
+  const w2 = ctx.measureText(sub).width;
+  const w = Math.max(w1, w2) + 26;
+  let x = pt.x + 18, y = pt.y - 10;
+  if (x + w > view.cw - 6) x = pt.x - 18 - w;
+  if (x < 6) x = 6;
+  if (y - 14 < 6) y = 20;
+  ctx.strokeStyle = av[1]; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(pt.x, pt.y + 4); ctx.lineTo(x + (x > pt.x ? 0 : w), y + 4); ctx.stroke();
+  ctx.fillStyle = isDark() ? 'rgba(16,26,34,.96)' : 'rgba(255,255,255,.98)';
+  rr(x, y - 14, w, 36, 10); ctx.fill();
+  ctx.strokeStyle = av[1]; ctx.lineWidth = 1.2; rr(x, y - 14, w, 36, 10); ctx.stroke();
+  ctx.textAlign = 'right'; ctx.direction = 'rtl'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = isDark() ? '#e9eef3' : '#16212b';
+  ctx.font = '700 12px system-ui, -apple-system, Tahoma, sans-serif';
+  ctx.fillText(txt, x + w - 12, y - 4);
+  ctx.fillStyle = isDark() ? '#9aa9b6' : '#5b6b78';
+  ctx.font = '600 10.5px system-ui, -apple-system, Tahoma, sans-serif';
+  ctx.fillText(sub, x + w - 12, y + 10);
+  ctx.restore();
 }
 function drawFlatLabel(txt, pt, color) {
   ctx.save();
@@ -1523,6 +1558,13 @@ if (canvas) {
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (Math.abs(dx) + Math.abs(dy) > 7) moved = true;
       if (moved) { view.panX = drag.px + dx; view.panY = drag.py + dy; drawScene(); }
+    }
+    if (!moved && e.pointerType === 'mouse') {
+      const rect = canvas.getBoundingClientRect();
+      const pt = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      let found = null;
+      for (const h of hitboxes) { if (h.type === 'person' && Math.hypot(pt.x - h.x, pt.y - h.y) <= h.r) { found = h.id; break; } }
+      if (found !== hoverId) { hoverId = found; canvas.style.cursor = found ? 'pointer' : 'grab'; drawScene(); }
     }
   });
   const endPtr = e => {
