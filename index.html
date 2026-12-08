@@ -483,7 +483,7 @@ function renderOffice() {
   ].map(([n, l]) => '<div class="stat"><b>' + n + '</b><span>' + l + '</span></div>').join('');
 
   const is2d = s.view === '2d';
-  $('#office-2d').classList.toggle('hidden', !is2d);
+  $('#office2d').classList.toggle('hidden', !is2d);
   $('#office-wrap').classList.toggle('hidden', is2d);
   $('#view-toggle').textContent = is2d ? '3D' : '2D';
   $('#view-toggle').classList.toggle('on', is2d);
@@ -511,7 +511,7 @@ function render2D() {
       '<div class="zc-meta">' + ps.length + ' عضو · ' + open + ' مهمة مفتوحة</div>' +
       '<div class="zc-people">' + ps.map(p => '<span class="mini-av" style="background:' + p.color + '" data-act="person" data-id="' + p.id + '">' + esc(initials(p.name)) + '</span>').join('') + '</div></div>';
   }).join('');
-  $('#office-2d').innerHTML = cards +
+  $('#office2d').innerHTML = cards +
     '<div class="zone-card" data-act="reception"><div class="zc-name"><span class="zc-dot" style="background:#a4761b"></span>الاستقبال</div><div class="zc-meta">ملخص المقر وسريع</div></div>' +
     '<div class="zone-card" data-act="meeting"><div class="zc-name"><span class="zc-dot" style="background:#8a5cd6"></span>غرفة الاجتماعات</div><div class="zc-meta">' + state.tasks.filter(t => t.status === 'review').length + ' بانتظار المراجعة</div></div>' +
     '<div class="zone-card" data-act="board"><div class="zc-name"><span class="zc-dot" style="background:#0e7c86"></span>لوحة المهام</div><div class="zc-meta">' + state.tasks.filter(t => t.status !== 'done').length + ' مهمة مفتوحة</div></div>';
